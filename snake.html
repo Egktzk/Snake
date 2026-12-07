@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ЗМЕЙКА</title>
+<style>
+  body {
+    margin: 0; background: #000; color: #00cc00;
+    display: flex; flex-direction: column; align-items: center;
+    font-family: 'Courier New', monospace; min-height: 100vh;
+    user-select: none; touch-action: manipulation;
+  }
+  h2 { letter-spacing: 6px; text-shadow: 0 0 6px #00cc00; margin: 8px 0 2px; }
+  #score { font-size: 18px; margin-bottom: 4px; text-shadow: 0 0 4px #00cc00; }
+  canvas {
+    border: 3px solid #005500;
+    background: #001a00;
+    image-rendering: pixelated;
+    box-shadow: 0 0 20px #003300;
+  }
+  .pad {
+    margin-top: 12px;
+    display: grid;
+    grid-template-columns: 60px 60px 60px;
+    grid-template-rows: 60px 60px 60px;
+    gap: 6px;
+  }
+  .btn {
+    background: #003300; border: 2px solid #00cc00; color: #00cc00;
+    font-size: 24px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .btn:active { background: #00cc00; color: #001a00; }
+  .empty { border: none; background: none; }
+  #hint { color: #007700; font-size: 12px; margin: 8px 0; text-align: center; }
+</style>
+</head>
+<body>
+  <h2>ЗМЕЙКА</h2>
+  <div id="score">СЧЁТ: 0 | РЕКОРД: 0</div>
+  <canvas id="game" width="320" height="320"></canvas>
+
+  <div class="pad">
+    <div class="empty"></div>
+    <div class="btn" data-dir="up">▲</div>
+    <div class="empty"></div>
+    <div class="btn" data-dir="left">◀</div>
+    <div class="empty"></div>
+    <div class="btn" data-dir="right">▶</div>
+    <div class="empty"></div>
+    <div class="btn" data-dir="down">▼</div>
+    <div class="empty"></div>
+  </div>
+  <div id="hint">Стены — телепорт на другой край! Врезался в себя — проиграл.<br>После проигрыша нажми любую стрелку.</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+
+const GRID = 16;              // клеток по стороне
+const CELL = canvas.width / GRID;
+const SPEED = 140;            // мс на шаг: меньше — быстрее
+
+let snake, food, dir, score, running = false, timer;
+let record = Number(localStorage.getItem('snakeRecord') || 0);
+
+function newGame() {
+  snake = [{x: 8, y: 8}, {x: 8, y: 8}, {x: 8, y: 8}]; // змейка из 3 сегментов
+  dir = null;
+  score = 0;
+  scoreEl.textContent = 'СЧЁТ: 0 | РЕКОРД: ' + record;
+  placeFood();
+  draw();
+}
+
+function placeFood() {
+  do {
+    food = {x: Math.floor(Math.random()*GRID), y: Math.floor(Math.random()*GRID)};
+  } while (snake.some(s => s.x === food.x && s.y === food.y));
+}
+
+function setDir(d) {
+  const dirs = {
+    up:    {dx: 0,  dy: -1},
+    down:  {dx: 0,  dy: 1},
+    left:  {dx: -1, dy: 0},
+    right: {dx: 1,  dy: 0}
+  };
+  const nd = dirs[d];
+  // нельзя разворачиваться в себя
+  if (dir && nd.dx === -dir.dx && nd.dy === -dir.dy) return;
+  dir = nd;
+  if (!running) {
+    running = true;
+    timer = setInterval(step, SPEED);
+  }
+}
+
+function step() {
+  const head = {x: snake[0].x + dir.dx, y: snake[0].y + dir.dy};
+
+  // стены — телепорт на противоположную сторону
+  if (head.x < 0) head.x = GRID - 1;
+  if (head.x >= GRID) head.x = 0;
+  if (head.y < 0) head.y = GRID - 1;
+  if (head.y >= GRID) head.y = 0;
+
+  // врезались в себя — проигрыш
+  for (const s of snake) {
+    if (s.x === head.x && s.y === head.y) return gameOver();
+  }
+
+  snake.unshift(head);
+
+  if (head.x === food.x && head.y === food.y) {
+    score += 1;
+    if (score > record) {
+      record = score;
+      localStorage.setItem('snakeRecord', record);
+    }
+    scoreEl.textContent = 'СЧЁТ: ' + score + ' | РЕКОРД: ' + record;
+    placeFood();
+  } else {
+    snake.pop();
+  }
+  draw();
+}
+
+function gameOver() {
+  running = false;
+  clearInterval(timer);
+  dir = null;
+  draw();
+  // надпись «GAME OVER»
+  ctx.fillStyle = '#001a00';
+  ctx.fillRect(0, canvas.height/2 - 20, canvas.width, 40);
+  ctx.fillStyle = '#ff2222';
+  ctx.font = 'bold 22px "Courier New"';
+  ctx.textAlign = 'center';
+  ctx.fillText('GAME OVER', canvas.width/2, canvas.height/2 + 8);
+  ctx.fillStyle = '#00cc00';
+  ctx.font = '14px "Courier New"';
+  ctx.fillText('Нажми стрелку, чтобы начать заново', canvas.width/2, canvas.height/2 + 30);
+
+  if (score >= record && score > 0) {
+    setTimeout(() => alert('Новый рекорд: ' + score + '!'), 300);
+  }
+}
+
+function draw() {
+  // фон — тёмно-зелёное поле с сеткой
+  ctx.fillStyle = '#001a00';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#003300';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < GRID; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i*CELL, 0); ctx.lineTo(i*CELL, canvas.height);
+    ctx.moveTo(0, i*CELL); ctx.lineTo(canvas.width, i*CELL);
+    ctx.stroke();
+  }
+
+  // яблоко — пиксельное: красный квадрат + зелёный листик
+  const fx = food.x*CELL, fy = food.y*CELL, q = CELL/4;
+  ctx.fillStyle = '#ff2222';
+  ctx.fillRect(fx + q,     fy + q*2, q*2, q*2);
+  ctx.fillRect(fx + q*0.5, fy + q*2.5, q, q);
+  ctx.fillRect(fx + q*2.5, fy + q*2.5, q, q);
+  ctx.fillStyle = '#00cc00';
+  ctx.fillRect(fx + q*1.7, fy + q*0.8, q*0.8, q*0.8); // листик
+
+  // змейка — зелёные квадраты, голова ярче
+  snake.forEach((s, i) => {
+    ctx.fillStyle = i === 0 ? '#66ff33' : '#00cc00';
+    ctx.fillRect(s.x*CELL + 1, s.y*CELL + 1, CELL - 2, CELL - 2);
+  });
+
+  if (!running) {
+    ctx.fillStyle = '#00cc00';
+    ctx.font = '16px "Courier New"';
+    ctx.textAlign = 'center';
+    ctx.fillText('НАЖМИ СТРЕЛКУ', canvas.width/2, canvas.height/2);
+  }
+}
+
+// кнопки на экране
+document.querySelectorAll('.btn').forEach(btn => {
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (!running) newGame();
+    setDir(btn.dataset.dir);
+  });
+});
+
+// клавиатура (если вдруг с компа)
+document.addEventListener('keydown', e => {
+  const map = {ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right'};
+  if (map[e.key]) {
+    e.preventDefault();
+    if (!running) newGame();
+    setDir(map[e.key]);
+  }
+});
+
+newGame();
+</script>
+</body>
+</html>
